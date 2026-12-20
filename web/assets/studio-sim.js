@@ -874,12 +874,20 @@ export function initBlenderOpenUIStudio() {
         btn.type = "button";
         btn.className = "b-tab-btn" + (tid === activeId ? " active" : "");
         btn.textContent = tlbl;
-        btn.onclick = () => {
+        const activateTab = () => {
           closeColorPopover();
+          finishStreamInPlaceIfActive();
           if (bindKey) store[bindKey] = tid;
           else localTabs[groupName] = tid;
           rerenderAll(false);
         };
+        btn.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 && e.pointerType === "mouse") return;
+          e.preventDefault();
+          e.stopPropagation();
+          activateTab();
+        });
+        btn.addEventListener("click", (e) => { if (e.detail === 0) activateTab(); });
         bar.appendChild(btn);
       });
       wrap.appendChild(bar);
@@ -899,11 +907,15 @@ export function initBlenderOpenUIStudio() {
       const min = Number(unwrapVal(a[2], 0));
       const max = Number(unwrapVal(a[3], 1));
       const step = Number(unwrapVal(a[4], 0.01));
-      const cur = Number(unwrapVal(a[1], min));
+      let cur = Number(unwrapVal(a[1], min));
       const pct = Math.max(0, Math.min(100, ((cur - min) / Math.max(1e-6, max - min)) * 100));
 
-      const row = document.createElement("label");
+      const row = document.createElement("div");
       row.className = "b-slider";
+      row.setAttribute("role", "slider");
+      row.setAttribute("aria-valuemin", String(min));
+      row.setAttribute("aria-valuemax", String(max));
+      row.setAttribute("aria-valuenow", String(cur));
       row.style.setProperty("--fill", `${pct}%`);
 
       const txt = document.createElement("span");
@@ -914,23 +926,49 @@ export function initBlenderOpenUIStudio() {
       valSpan.className = "b-slider-val";
       valSpan.textContent = step >= 1 ? String(Math.round(cur)) : cur.toFixed(2);
 
-      const inp = document.createElement("input");
-      inp.type = "range";
-      inp.min = String(min);
-      inp.max = String(max);
-      inp.step = String(step);
-      inp.value = String(cur);
-      inp.oninput = (ev) => {
-        const nv = Number(ev.target.value);
-        if (bkey) store[bkey] = nv;
+      function applyFromClientX(clientX) {
+        const rect = row.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        let raw = min + ratio * (max - min);
+        if (step > 0) {
+          raw = min + Math.round((raw - min) / step) * step;
+        }
+        const nv = Math.max(min, Math.min(max, Number(raw.toFixed(4))));
+        cur = nv;
+        if (bkey) store[bkey] = step >= 1 ? Math.round(nv) : nv;
         const p2 = Math.max(0, Math.min(100, ((nv - min) / Math.max(1e-6, max - min)) * 100));
         row.style.setProperty("--fill", `${p2}%`);
+        row.setAttribute("aria-valuenow", String(nv));
         valSpan.textContent = step >= 1 ? String(Math.round(nv)) : nv.toFixed(2);
         syncSceneFromStore();
         rerenderKPIsOnly();
+      }
+
+      let draggingSlider = false;
+      row.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 && ev.pointerType === "mouse") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeColorPopover();
+        finishStreamInPlaceIfActive();
+        draggingSlider = true;
+        row.classList.add("dragging");
+        row.setPointerCapture(ev.pointerId);
+        applyFromClientX(ev.clientX);
+      });
+      row.addEventListener("pointermove", (ev) => {
+        if (!draggingSlider) return;
+        applyFromClientX(ev.clientX);
+      });
+      const endDrag = () => {
+        if (!draggingSlider) return;
+        draggingSlider = false;
+        row.classList.remove("dragging");
       };
-      inp.onchange = () => rerenderAll(false);
-      row.append(txt, valSpan, inp);
+      row.addEventListener("pointerup", endDrag);
+      row.addEventListener("pointercancel", endDrag);
+
+      row.append(txt, valSpan);
       return row;
     }
 
@@ -972,10 +1010,19 @@ export function initBlenderOpenUIStudio() {
       btn.type = "button";
       btn.className = "b-toggle" + (cur ? " active" : "");
       btn.textContent = `${cur ? "☑" : "☐"} ${unwrapVal(a[0], "Toggle")}`;
-      btn.onclick = () => {
+      const activateToggle = () => {
+        closeColorPopover();
+        finishStreamInPlaceIfActive();
         if (bkey) store[bkey] = !cur;
         rerenderAll(false);
       };
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.preventDefault();
+        e.stopPropagation();
+        activateToggle();
+      });
+      btn.addEventListener("click", (e) => { if (e.detail === 0) activateToggle(); });
       return btn;
     }
 
@@ -997,10 +1044,19 @@ export function initBlenderOpenUIStudio() {
         b.type = "button";
         b.className = "b-tab-btn" + (ov === cur ? " active" : "");
         b.textContent = ol;
-        b.onclick = () => {
+        const activateOpt = () => {
+          closeColorPopover();
+          finishStreamInPlaceIfActive();
           if (bkey) store[bkey] = ov;
           rerenderAll(false);
         };
+        b.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 && e.pointerType === "mouse") return;
+          e.preventDefault();
+          e.stopPropagation();
+          activateOpt();
+        });
+        b.addEventListener("click", (e) => { if (e.detail === 0) activateOpt(); });
         bar.appendChild(b);
       });
       wrap.append(lbl, bar);
@@ -1056,8 +1112,17 @@ export function initBlenderOpenUIStudio() {
       const variant = String(unwrapVal(a[2], "secondary"));
       btn.className = `b-btn b-btn-${variant}`;
       btn.textContent = String(unwrapVal(a[0], "Run"));
-      btn.disabled = isStreaming;
-      btn.onclick = () => runNamedAction(act);
+      const activateBtn = () => {
+        finishStreamInPlaceIfActive();
+        runNamedAction(act);
+      };
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.preventDefault();
+        e.stopPropagation();
+        activateBtn();
+      });
+      btn.addEventListener("click", (e) => { if (e.detail === 0) activateBtn(); });
       return btn;
     }
 
@@ -1094,6 +1159,27 @@ export function initBlenderOpenUIStudio() {
     }
   }
 
+  let pendingFullProgram = "";
+
+  function finishStreamInPlaceIfActive() {
+    if (!isStreaming) return;
+    if (streamTimer) {
+      clearInterval(streamTimer);
+      streamTimer = null;
+    }
+    isStreaming = false;
+    if (pendingFullProgram) {
+      currentSource = pendingFullProgram;
+      codeView.value = currentSource;
+      parseOpenUIProgram(currentSource, store, false);
+    }
+    if (statusEl) {
+      const stCnt = splitStatements(currentSource).length;
+      statusEl.textContent = `✓ Rendered (${stCnt} statements · Live $state Sync)`;
+      statusEl.dataset.streaming = "0";
+    }
+  }
+
   function rerenderKPIsOnly() {
     panelRoot.querySelectorAll(".b-metric").forEach((m) => {
       const lbl = m.querySelector(".b-metric-lbl")?.textContent || "";
@@ -1103,6 +1189,11 @@ export function initBlenderOpenUIStudio() {
       else if (lbl === "Roughness") valEl.textContent = `${Math.round(Number(store.$roughness ?? 0) * 100)} %`;
       else if (lbl === "Clones" || lbl === "Array Count") valEl.textContent = `${Math.round(Number(store.$array_count ?? 1))} ${lbl === "Clones" ? "x" : "units"}`;
       else if (lbl === "Twist") valEl.textContent = `${Math.round(Number(store.$twist ?? 0))} deg`;
+    });
+    panelRoot.querySelectorAll(".b-badge-info").forEach((b) => {
+      if (b.textContent === "Principled Metallic" || b.textContent === "Porcelain Dielectric") {
+        b.textContent = Number(store.$metallic ?? 0.84) > 0.5 ? "Principled Metallic" : "Porcelain Dielectric";
+      }
     });
     panelRoot.querySelectorAll(".b-progress").forEach((p) => {
       const pct = Math.max(0, Math.min(100, Math.round((1.0 - Number(store.$roughness ?? 0.18)) * 100)));
@@ -1134,9 +1225,10 @@ export function initBlenderOpenUIStudio() {
     if (resetStore) {
       for (const k of Object.keys(store)) delete store[k];
     }
+    pendingFullProgram = programText;
     isStreaming = true;
     let idx = 0;
-    const step = 34;
+    const step = 64;
     streamTimer = setInterval(() => {
       idx = Math.min(programText.length, idx + step);
       currentSource = programText.slice(0, idx);
@@ -1150,16 +1242,17 @@ export function initBlenderOpenUIStudio() {
         isStreaming = false;
       }
       rerenderAll(true);
-    }, 26);
+    }, 22);
   }
 
   function streamPatch(patchText) {
     closeColorPopover();
     if (streamTimer) clearInterval(streamTimer);
     const baseSource = currentSource;
+    pendingFullProgram = mergeOpenUIStatements(baseSource, patchText);
     isStreaming = true;
     let idx = 0;
-    const step = 18;
+    const step = 28;
     streamTimer = setInterval(() => {
       idx = Math.min(patchText.length, idx + step);
       const partialPatch = patchText.slice(0, idx);
@@ -1175,19 +1268,31 @@ export function initBlenderOpenUIStudio() {
   }
 
   document.querySelectorAll("[data-stream-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    const triggerPreset = () => {
       const key = btn.getAttribute("data-stream-preset");
       if (key === "patch_crystal") streamPatch(PATCH_CRYSTAL);
       else if (PRESETS[key]) startStream(PRESETS[key], true);
+    };
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      triggerPreset();
     });
+    btn.addEventListener("click", (e) => { if (e.detail === 0) triggerPreset(); });
   });
 
   const spinBtn = document.getElementById("sim-toggle-spin");
   if (spinBtn) {
-    spinBtn.addEventListener("click", () => {
+    const triggerSpin = () => {
       autoSpin = !autoSpin;
       spinBtn.classList.toggle("active", autoSpin);
+    };
+    spinBtn.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      triggerSpin();
     });
+    spinBtn.addEventListener("click", (e) => { if (e.detail === 0) triggerSpin(); });
   }
 
   codeView.addEventListener("input", () => {

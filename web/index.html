@@ -65,7 +65,15 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #3b82f6;
     }
-    ::-webkit-scrollbar-corner { background: transparent; }
+    button, .btn, .sim-chip, .mode-btn, .topbar-fs-btn, .b-tab-btn, .b-btn, .b-toggle, .code-tab, .copy-btn {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    button svg, .btn svg { pointer-events: none; }
+    button:active, .sim-chip:active, .b-tab-btn:active, .b-btn:active, .b-toggle:active {
+      transform: scale(0.98);
+    }
 
     /* ── Subtle Blue, Gold-Yellow & White Studio Backdrop ── */
     .ambient-bg {
@@ -756,23 +764,27 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      height: 22px;
-      padding: 0 8px;
+      height: 24px;
+      padding: 0 9px;
       border-radius: 4px;
       background: linear-gradient(90deg, var(--blender-blue) var(--fill, 50%), var(--blender-input) var(--fill, 50%));
-      border: 1px solid #484848;
+      border: 1px solid rgba(255, 255, 255, 0.16);
       overflow: hidden;
       cursor: ew-resize;
       user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: border-color 0.12s ease;
     }
-    .b-slider input[type="range"] {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      cursor: ew-resize;
-      width: 100%;
+    .b-slider:hover, .b-slider.dragging {
+      border-color: #facc15;
     }
-    .b-slider-lbl, .b-slider-val { position: relative; z-index: 1; font-size: 11px; text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
+    .b-slider-lbl, .b-slider-val {
+      position: relative;
+      pointer-events: none;
+      font-size: 11px;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.75);
+    }
     .b-slider-val { font-family: var(--font-mono); font-size: 10.5px; }
     .b-color-row {
       display: flex;
@@ -1573,7 +1585,7 @@
   </div>
 
   <script type="module">
-    import { initBlenderOpenUIStudio } from "/assets/studio-sim.js?v=6";
+    import { initBlenderOpenUIStudio } from "/assets/studio-sim.js?v=7";
 
     // Boot 60 FPS WebGL + OpenUI Lang Live Studio
     try {
