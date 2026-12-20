@@ -3,28 +3,28 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const PRESETS = {
   cyberpunk_studio: `$primitive_kind = "torusknot"
-$lighting_preset = "cyberpunk"
-$base_color = "#00e5ff"
-$metallic = 0.88
-$roughness = 0.16
-$coat = 0.55
-$emission_color = "#ff2a85"
-$emission_strength = 1.65
+$lighting_preset = "blender_studio"
+$base_color = "#e87d0d"
+$metallic = 0.82
+$roughness = 0.20
+$coat = 0.50
+$emission_color = "#4772b3"
+$emission_strength = 0.25
 $scale = 1.05
 $twist = 0
 $array_count = 1
 $wireframe = false
-$sun_energy = 5.8
-$rim_energy = 7.5
+$sun_energy = 6.2
+$rim_energy = 7.0
 $active_tab = "shader"
 
 stats = Query("scene_inspector", {})
 
 root = Stack([heroHdr, badgeRow, kpiRow, mainTabs, actionCard])
-heroHdr = Header("Cyberpunk LookDev Studio", "OpenUI Lang 1.0 -> Native Blender bpy")
+heroHdr = Header("Blender LookDev Studio", "OpenUI Lang 1.0 -> Native Blender bpy")
 badgeRow = Stack([
   Badge("OpenUI 1.0 Live", "success"),
-  Badge($emission_strength > 1.0 ? "Neon Bloom ON" : "Standard PBR", "info")
+  Badge($metallic > 0.5 ? "Principled Metallic" : "Dielectric PBR", "info")
 ], "row")
 kpiRow = Stack([
   Metric("Metallic", @Round($metallic * 100), "%"),
@@ -38,32 +38,32 @@ shaderTab = TabItem("shader", "Shader", [
     Slider("Metallic", $metallic, 0.0, 1.0, 0.01),
     Slider("Roughness", $roughness, 0.0, 1.0, 0.01),
     Slider("Clearcoat", $coat, 0.0, 1.0, 0.01),
-    ColorPicker("Emission Tint", $emission_color),
-    Slider("Emission Glow", $emission_strength, 0.0, 5.0, 0.05),
-    Progress("Reflectivity Index", (1.0 - $roughness) * 100, 100)
+    ColorPicker("Sheen / Emission", $emission_color),
+    Slider("Emission Strength", $emission_strength, 0.0, 5.0, 0.05),
+    Progress("Specular Crispness", (1.0 - $roughness) * 100, 100)
   ])
 ])
 meshTab = TabItem("mesh", "Mesh", [
   Card("Procedural Modifiers", [
     Select("Base Mesh", [
-      SelectItem("torusknot", "CyberKnot"),
+      SelectItem("torusknot", "SculptKnot"),
       SelectItem("torus", "Torus"),
-      SelectItem("crystal", "Crystal"),
-      SelectItem("sphere", "Sphere")
+      SelectItem("crystal", "Icosphere"),
+      SelectItem("sphere", "UV Sphere")
     ], $primitive_kind),
     Slider("Uniform Scale", $scale, 0.4, 1.8, 0.02),
-    Slider("Helix Twist", $twist, -180, 180, 2),
+    Slider("SimpleDeform Twist", $twist, -180, 180, 2),
     Slider("Array Clones", $array_count, 1, 5, 1),
     Toggle("Show Wireframe Overlay", $wireframe)
   ])
 ])
 lightTab = TabItem("light", "Light", [
-  Card("3-Point Studio Rig", [
-    Select("Studio Mood", [
-      SelectItem("cyberpunk", "Cyber"),
-      SelectItem("warm_product", "Gold"),
+  Card("3-Point Area Rig", [
+    Select("Studio Rig", [
+      SelectItem("blender_studio", "Studio"),
+      SelectItem("warm_product", "Amber"),
       SelectItem("dramatic_rim", "Rim"),
-      SelectItem("clean_studio", "Clean")
+      SelectItem("clean_studio", "Clay")
     ], $lighting_preset),
     Slider("Key Light Energy", $sun_energy, 0.0, 10.0, 0.1),
     Slider("Rim Light Energy", $rim_energy, 0.0, 10.0, 0.1)
@@ -78,28 +78,28 @@ sceneTab = TabItem("scene", "Scene", [
     ])
   ])
 ])
-actionCard = Card("One-Click Art Direction", [
+actionCard = Card("Studio Presets & Live Patch", [
   Stack([
-    Button("Brushed Gold", "preset_gold", "primary"),
-    Button("Cyber Neon", "preset_cyber", "secondary")
+    Button("Titanium Clay", "preset_clay", "primary"),
+    Button("Blender Amber", "preset_amber", "secondary")
   ], "row"),
-  Button("AI Patch: Morph into Crystal Array", "patch_crystal", "secondary")
+  Button("AI Patch: Array Modifier x3", "patch_crystal", "secondary")
 ])`,
 
   architectural_array: `$primitive_kind = "crystal"
-$lighting_preset = "dramatic_rim"
-$base_color = "#ff7a1a"
-$metallic = 0.78
-$roughness = 0.20
+$lighting_preset = "clean_studio"
+$base_color = "#cfd6df"
+$metallic = 0.65
+$roughness = 0.24
 $coat = 0.40
-$emission_color = "#22d3ee"
-$emission_strength = 1.2
+$emission_color = "#4772b3"
+$emission_strength = 0.2
 $scale = 0.82
 $twist = 65
 $array_count = 3
 $wireframe = true
 $sun_energy = 6.2
-$rim_energy = 8.4
+$rim_energy = 7.4
 $active_tab = "mesh"
 
 root = Stack([
@@ -111,7 +111,7 @@ root = Stack([
   ], "row"),
   Card("Parametric Modifier Controls", [
     Select("Base Module", [
-      SelectItem("crystal", "Crystal"),
+      SelectItem("crystal", "Icosphere"),
       SelectItem("torus", "Torus"),
       SelectItem("torusknot", "Knot"),
       SelectItem("sphere", "Sphere")
@@ -120,11 +120,11 @@ root = Stack([
     Slider("Helix Twist", $twist, -180, 180, 2),
     Slider("Module Scale", $scale, 0.4, 1.6, 0.02),
     ColorPicker("Surface Albedo", $base_color),
-    Toggle("Blueprint Wireframe", $wireframe)
+    Toggle("Viewport Wireframe", $wireframe)
   ]),
   Stack([
     Button("Reset Modifiers", "reset_mods", "secondary"),
-    Button("Cyberpunk Neon", "preset_cyber", "primary")
+    Button("Blender Amber", "preset_amber", "primary")
   ], "row")
 ])`,
 };
@@ -132,11 +132,11 @@ root = Stack([
 const PATCH_CRYSTAL = `$primitive_kind = "crystal"
 $array_count = 3
 $twist = 54
-$base_color = "#a855f7"
-$emission_color = "#22d3ee"
-$emission_strength = 2.8
+$base_color = "#5680c2"
+$emission_color = "#ea7600"
+$emission_strength = 0.65
 $scale = 0.78
-heroHdr = Header("Crystal Resonance Array (Patched)", "Incremental mergeStatements() Live Edit")`;
+heroHdr = Header("Procedural Array Rig (Patched)", "Incremental mergeStatements() Live Edit")`;
 
 // ── Lightweight In-Browser OpenUI Lang 1.0 Streaming Parser & Evaluator ──
 
@@ -405,10 +405,10 @@ export function initBlenderOpenUIStudio() {
   let isStreaming = false;
   const localTabs = {};
 
-  // Three.js Scene
+  // Three.js Scene — Authentic Blender 4.x Dark Viewport (#1d1d1d)
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x090b12);
-  scene.fog = new THREE.FogExp2(0x090b12, 0.065);
+  scene.background = new THREE.Color(0x1d1d1d);
+  scene.fog = new THREE.FogExp2(0x1d1d1d, 0.045);
 
   const camera = new THREE.PerspectiveCamera(42, canvasWrap.clientWidth / Math.max(1, canvasWrap.clientHeight), 0.1, 100);
   camera.position.set(0, 0.75, 4.15);
@@ -418,37 +418,40 @@ export function initBlenderOpenUIStudio() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(canvasWrap.clientWidth, canvasWrap.clientHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.15;
   canvasWrap.appendChild(renderer.domElement);
 
-  // Studio Floor Grid + Reflective Disc
-  const grid = new THREE.GridHelper(16, 24, 0x22d3ee, 0x1a2234);
+  // Authentic Blender Viewport Grid + Red X / Green Y Axis Lines
+  const grid = new THREE.GridHelper(16, 24, 0x3b3b3b, 0x2a2a2a);
   grid.position.y = -1.25;
-  grid.material.opacity = 0.32;
-  grid.material.transparent = true;
   scene.add(grid);
 
+  const xAxisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8, -1.248, 0), new THREE.Vector3(8, -1.248, 0)]);
+  const zAxisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1.248, -8), new THREE.Vector3(0, -1.248, 8)]);
+  scene.add(new THREE.Line(xAxisGeo, new THREE.LineBasicMaterial({ color: 0x9e3b42 })));
+  scene.add(new THREE.Line(zAxisGeo, new THREE.LineBasicMaterial({ color: 0x5c8e2d })));
+
   const floorGeo = new THREE.CircleGeometry(7, 64);
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x0b0f1a, roughness: 0.25, metalness: 0.6 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.42, metalness: 0.25 });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -1.26;
   scene.add(floor);
 
-  // 3-Point Studio Lights
-  const ambient = new THREE.AmbientLight(0x2a3550, 0.9);
+  // Studio 3-Point Lights (Warm Key + Blender Steel-Blue Rim + Neutral Fill)
+  const ambient = new THREE.AmbientLight(0x525866, 1.15);
   scene.add(ambient);
 
-  const keyLight = new THREE.PointLight(0x00e5ff, 28, 22, 1.5);
-  keyLight.position.set(3.4, 3.2, 3.4);
+  const keyLight = new THREE.PointLight(0xfff1e0, 32, 24, 1.4);
+  keyLight.position.set(3.6, 3.5, 3.6);
   scene.add(keyLight);
 
-  const rimLight = new THREE.PointLight(0xff2a85, 34, 22, 1.5);
-  rimLight.position.set(-3.4, 2.4, -2.6);
+  const rimLight = new THREE.PointLight(0x5680c2, 30, 24, 1.4);
+  rimLight.position.set(-3.5, 2.5, -2.8);
   scene.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0x94a3b8, 1.2);
-  fillLight.position.set(0, 4, 5);
+  const fillLight = new THREE.DirectionalLight(0xdbe4f0, 1.35);
+  fillLight.position.set(-1.5, 4, 5);
   scene.add(fillLight);
 
   // Geometries Cache
@@ -512,12 +515,13 @@ export function initBlenderOpenUIStudio() {
       mesh.rotation.x = twistRad * 0.5;
     });
 
-    const mood = String(store.$lighting_preset || "cyberpunk");
+    const mood = String(store.$lighting_preset || "blender_studio");
     const moods = {
-      cyberpunk: [0x00e5ff, 0xff2a85, 0x090b12],
-      warm_product: [0xffb703, 0x38bdf8, 0x120e0a],
-      dramatic_rim: [0xf8fafc, 0xff4500, 0x07070c],
-      clean_studio: [0xffffff, 0x93c5fd, 0x111622],
+      blender_studio: [0xfff2e2, 0x5680c2, 0x1d1d1d],
+      warm_product: [0xffb86b, 0x4772b3, 0x1a1816],
+      dramatic_rim: [0xf1f5f9, 0xea7600, 0x141414],
+      clean_studio: [0xffffff, 0x8da9d4, 0x222222],
+      cyberpunk: [0x5680c2, 0xea7600, 0x181818],
     };
     const pal = moods[mood] || moods.cyberpunk;
     keyLight.color.setHex(pal[0]);
@@ -839,22 +843,22 @@ export function initBlenderOpenUIStudio() {
   }
 
   function runNamedAction(act) {
-    if (act === "preset_gold") {
+    if (act === "preset_clay" || act === "preset_gold") {
       Object.assign(store, {
-        $lighting_preset: "warm_product",
-        $base_color: "#ffb703",
-        $metallic: 0.98,
-        $roughness: 0.15,
+        $lighting_preset: "clean_studio",
+        $base_color: "#d8dee6",
+        $metallic: 0.25,
+        $roughness: 0.28,
         $emission_strength: 0.0,
       });
       rerenderAll(false);
-    } else if (act === "preset_cyber") {
+    } else if (act === "preset_amber" || act === "preset_cyber") {
       Object.assign(store, {
-        $lighting_preset: "cyberpunk",
-        $base_color: "#00e5ff",
-        $metallic: 0.88,
-        $roughness: 0.14,
-        $emission_strength: 2.2,
+        $lighting_preset: "blender_studio",
+        $base_color: "#e87d0d",
+        $metallic: 0.85,
+        $roughness: 0.18,
+        $emission_strength: 0.25,
       });
       rerenderAll(false);
     } else if (act === "reset_mods") {
