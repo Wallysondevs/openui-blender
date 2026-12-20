@@ -1,21 +1,21 @@
-// Interactive 60 FPS WebGL + OpenUI Lang 1.0 Streaming Simulator for openui-blender
+// Interactive 60 FPS WebGL + OpenUI Lang 1.0 Streaming Simulator (Yellow / Blue / White Edition)
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
 const PRESETS = {
   cyberpunk_studio: `$primitive_kind = "torusknot"
 $lighting_preset = "blender_studio"
-$base_color = "#e87d0d"
-$metallic = 0.82
-$roughness = 0.20
-$coat = 0.50
-$emission_color = "#4772b3"
-$emission_strength = 0.25
+$base_color = "#facc15"
+$metallic = 0.84
+$roughness = 0.18
+$coat = 0.55
+$emission_color = "#3b82f6"
+$emission_strength = 0.35
 $scale = 1.05
 $twist = 0
 $array_count = 1
 $wireframe = false
-$sun_energy = 6.2
-$rim_energy = 7.0
+$sun_energy = 6.4
+$rim_energy = 7.5
 $active_tab = "shader"
 
 stats = Query("scene_inspector", {})
@@ -23,8 +23,8 @@ stats = Query("scene_inspector", {})
 root = Stack([heroHdr, badgeRow, kpiRow, mainTabs, actionCard])
 heroHdr = Header("Blender LookDev Studio", "OpenUI Lang 1.0 -> Native Blender bpy")
 badgeRow = Stack([
-  Badge("OpenUI 1.0 Live", "success"),
-  Badge($metallic > 0.5 ? "Principled Metallic" : "Dielectric PBR", "info")
+  Badge("OpenUI 1.0 Live", "yellow"),
+  Badge($metallic > 0.5 ? "Principled Metallic" : "Porcelain Dielectric", "info")
 ], "row")
 kpiRow = Stack([
   Metric("Metallic", @Round($metallic * 100), "%"),
@@ -60,10 +60,10 @@ meshTab = TabItem("mesh", "Mesh", [
 lightTab = TabItem("light", "Light", [
   Card("3-Point Area Rig", [
     Select("Studio Rig", [
-      SelectItem("blender_studio", "Studio"),
-      SelectItem("warm_product", "Amber"),
-      SelectItem("dramatic_rim", "Rim"),
-      SelectItem("clean_studio", "Clay")
+      SelectItem("blender_studio", "Gold/Blue"),
+      SelectItem("clean_studio", "Pure White"),
+      SelectItem("cobalt_stage", "Cobalt"),
+      SelectItem("solar_key", "Solar")
     ], $lighting_preset),
     Slider("Key Light Energy", $sun_energy, 0.0, 10.0, 0.1),
     Slider("Rim Light Energy", $rim_energy, 0.0, 10.0, 0.1)
@@ -80,26 +80,26 @@ sceneTab = TabItem("scene", "Scene", [
 ])
 actionCard = Card("Studio Presets & Live Patch", [
   Stack([
-    Button("Titanium Clay", "preset_clay", "primary"),
-    Button("Blender Amber", "preset_amber", "secondary")
+    Button("Porcelain White", "preset_white", "primary"),
+    Button("Satin Gold", "preset_gold", "secondary")
   ], "row"),
-  Button("AI Patch: Array Modifier x3", "patch_crystal", "secondary")
+  Button("AI Patch: Cobalt Array x3", "patch_crystal", "secondary")
 ])`,
 
   architectural_array: `$primitive_kind = "crystal"
 $lighting_preset = "clean_studio"
-$base_color = "#cfd6df"
-$metallic = 0.65
-$roughness = 0.24
-$coat = 0.40
-$emission_color = "#4772b3"
-$emission_strength = 0.2
+$base_color = "#ffffff"
+$metallic = 0.35
+$roughness = 0.20
+$coat = 0.65
+$emission_color = "#3b82f6"
+$emission_strength = 0.35
 $scale = 0.82
 $twist = 65
 $array_count = 3
 $wireframe = true
-$sun_energy = 6.2
-$rim_energy = 7.4
+$sun_energy = 6.5
+$rim_energy = 7.8
 $active_tab = "mesh"
 
 root = Stack([
@@ -124,7 +124,7 @@ root = Stack([
   ]),
   Stack([
     Button("Reset Modifiers", "reset_mods", "secondary"),
-    Button("Blender Amber", "preset_amber", "primary")
+    Button("Satin Gold", "preset_gold", "primary")
   ], "row")
 ])`,
 };
@@ -132,11 +132,226 @@ root = Stack([
 const PATCH_CRYSTAL = `$primitive_kind = "crystal"
 $array_count = 3
 $twist = 54
-$base_color = "#5680c2"
-$emission_color = "#ea7600"
-$emission_strength = 0.65
+$base_color = "#3b82f6"
+$emission_color = "#facc15"
+$emission_strength = 0.75
 $scale = 0.78
-heroHdr = Header("Procedural Array Rig (Patched)", "Incremental mergeStatements() Live Edit")`;
+heroHdr = Header("Cobalt & Gold Array (Patched)", "Incremental mergeStatements() Live Edit")`;
+
+// ── HSV <-> HEX Helpers for Custom Viewport-Clamped Color Popover ──
+
+function hexToRgb(hex) {
+  const clean = String(hex || "#facc15").replace("#", "").trim();
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.padEnd(6, "0");
+  const n = parseInt(full.slice(0, 6), 16);
+  if (Number.isNaN(n)) return [250, 204, 21];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbToHex(r, g, b) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return "#" + [clamp(r), clamp(g), clamp(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  if (max !== min) {
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      case b: h = (r - g) / d + 4; break;
+    }
+    h /= 6;
+  }
+  return [h * 360, s, v];
+}
+
+function hsvToHex(h, s, v) {
+  h = ((h % 360) + 360) % 360;
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+// ── Custom Viewport-Safe Blender Color Picker Popover (Never Clips Off-Screen!) ──
+
+let activeColorPopover = null;
+
+function closeColorPopover() {
+  if (activeColorPopover) {
+    activeColorPopover.remove();
+    activeColorPopover = null;
+  }
+}
+
+function openBlenderColorPopover(anchorBtn, labelText, initialHex, onChangeHex) {
+  closeColorPopover();
+
+  const host = document.fullscreenElement || document.body;
+  const pop = document.createElement("div");
+  pop.className = "b-color-popover";
+  pop.addEventListener("pointerdown", (e) => e.stopPropagation());
+  pop.addEventListener("click", (e) => e.stopPropagation());
+
+  let [h, s, v] = rgbToHsv(...hexToRgb(initialHex));
+  let curHex = /^#[0-9a-fA-F]{6}$/.test(initialHex) ? initialHex.toLowerCase() : "#facc15";
+
+  pop.innerHTML = `
+    <div class="b-cpop-hdr">
+      <span>${labelText}</span>
+      <button type="button" class="b-cpop-close" aria-label="Close">✕</button>
+    </div>
+    <div class="b-cpop-sv-wrap">
+      <canvas class="b-cpop-sv" width="220" height="136"></canvas>
+      <div class="b-cpop-cursor"></div>
+    </div>
+    <div class="b-cpop-hue-wrap">
+      <input type="range" class="b-cpop-hue" min="0" max="360" step="1" value="${Math.round(h)}" />
+    </div>
+    <div class="b-cpop-swatches"></div>
+    <div class="b-cpop-hex-row">
+      <span>HEX</span>
+      <input type="text" class="b-cpop-hex" maxlength="7" value="${curHex}" spellcheck="false" />
+      <span class="b-cpop-preview"></span>
+    </div>
+  `;
+
+  host.appendChild(pop);
+  activeColorPopover = pop;
+
+  // Smart Viewport Clamping: ALWAYS stays 100% visible inside screen bounds!
+  function positionPopover() {
+    const rect = anchorBtn.getBoundingClientRect();
+    const popW = 248;
+    const popH = pop.offsetHeight || 296;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Prefer opening to the LEFT of the right-hand N-panel swatch so it never clips on the right!
+    let left = rect.left - popW - 12;
+    if (left < 14) {
+      left = Math.min(vw - popW - 14, Math.max(14, rect.right - popW));
+    }
+    let top = rect.top - 40;
+    top = Math.max(14, Math.min(vh - popH - 14, top));
+
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+  positionPopover();
+
+  const svCanvas = pop.querySelector(".b-cpop-sv");
+  const svCtx = svCanvas.getContext("2d");
+  const cursorEl = pop.querySelector(".b-cpop-cursor");
+  const hueInp = pop.querySelector(".b-cpop-hue");
+  const hexInp = pop.querySelector(".b-cpop-hex");
+  const prevBox = pop.querySelector(".b-cpop-preview");
+  const swatchWrap = pop.querySelector(".b-cpop-swatches");
+
+  const PALETTE = [
+    "#facc15", "#fde047", "#eab308", "#fef08a",
+    "#3b82f6", "#60a5fa", "#2563eb", "#93c5fd",
+    "#ffffff", "#e2e8f0", "#94a3b8", "#1e293b",
+  ];
+  PALETTE.forEach((sw) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "b-cpop-sw";
+    b.style.background = sw;
+    b.title = sw;
+    b.onclick = () => {
+      curHex = sw;
+      [h, s, v] = rgbToHsv(...hexToRgb(sw));
+      hueInp.value = String(Math.round(h));
+      drawSV();
+      syncUI(true);
+    };
+    swatchWrap.appendChild(b);
+  });
+
+  function drawSV() {
+    const w = svCanvas.width, ht = svCanvas.height;
+    svCtx.clearRect(0, 0, w, ht);
+    svCtx.fillStyle = hsvToHex(h, 1, 1);
+    svCtx.fillRect(0, 0, w, ht);
+
+    const gradW = svCtx.createLinearGradient(0, 0, w, 0);
+    gradW.addColorStop(0, "rgba(255,255,255,1)");
+    gradW.addColorStop(1, "rgba(255,255,255,0)");
+    svCtx.fillStyle = gradW;
+    svCtx.fillRect(0, 0, w, ht);
+
+    const gradB = svCtx.createLinearGradient(0, 0, 0, ht);
+    gradB.addColorStop(0, "rgba(0,0,0,0)");
+    gradB.addColorStop(1, "rgba(0,0,0,1)");
+    svCtx.fillStyle = gradB;
+    svCtx.fillRect(0, 0, w, ht);
+  }
+
+  function syncUI(emit = true) {
+    cursorEl.style.left = `${Math.round(s * svCanvas.width)}px`;
+    cursorEl.style.top = `${Math.round((1 - v) * svCanvas.height)}px`;
+    prevBox.style.background = curHex;
+    if (document.activeElement !== hexInp) hexInp.value = curHex;
+    if (emit) onChangeHex(curHex);
+  }
+
+  function pickSV(ev) {
+    const r = svCanvas.getBoundingClientRect();
+    s = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+    v = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
+    curHex = hsvToHex(h, s, v);
+    syncUI(true);
+  }
+
+  let draggingSV = false;
+  svCanvas.addEventListener("pointerdown", (ev) => {
+    draggingSV = true;
+    svCanvas.setPointerCapture(ev.pointerId);
+    pickSV(ev);
+  });
+  svCanvas.addEventListener("pointermove", (ev) => { if (draggingSV) pickSV(ev); });
+  svCanvas.addEventListener("pointerup", () => { draggingSV = false; });
+
+  hueInp.addEventListener("input", () => {
+    h = Number(hueInp.value);
+    curHex = hsvToHex(h, s, v);
+    drawSV();
+    syncUI(true);
+  });
+
+  hexInp.addEventListener("input", () => {
+    const val = hexInp.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+      curHex = val.toLowerCase();
+      [h, s, v] = rgbToHsv(...hexToRgb(curHex));
+      hueInp.value = String(Math.round(h));
+      drawSV();
+      syncUI(true);
+    }
+  });
+
+  pop.querySelector(".b-cpop-close").onclick = closeColorPopover;
+  drawSV();
+  syncUI(false);
+}
+
+document.addEventListener("pointerdown", () => closeColorPopover());
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeColorPopover(); });
+window.addEventListener("scroll", () => closeColorPopover(), { passive: true });
 
 // ── Lightweight In-Browser OpenUI Lang 1.0 Streaming Parser & Evaluator ──
 
@@ -256,7 +471,6 @@ function evalExpr(expr, env, store, depth = 0) {
   const s = expr.trim();
   if (!s) return null;
 
-  // Ternary a ? b : c at depth 0
   let d = 0, inS = false, esc = false, qIdx = -1, cIdx = -1;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
@@ -282,7 +496,6 @@ function evalExpr(expr, env, store, depth = 0) {
       : evalExpr(s.slice(cIdx + 1), env, store, depth + 1);
   }
 
-  // Outer parens
   if (s.startsWith("(") && s.endsWith(")")) {
     let ok = true, pd = 0, ps = false;
     for (let i = 0; i < s.length - 1; i++) {
@@ -308,7 +521,6 @@ function evalExpr(expr, env, store, depth = 0) {
     return splitTopArgs(s.slice(1, -1)).map((a) => evalExpr(a, env, store, depth + 1));
   }
 
-  // Comparisons & simple binary math (+, -, *)
   for (const op of [">=", "<=", "==", "!=", ">", "<", "-", "+", "*"]) {
     let bd = 0, bs = false;
     for (let i = s.length - op.length; i > 0; i--) {
@@ -332,7 +544,6 @@ function evalExpr(expr, env, store, depth = 0) {
     }
   }
 
-  // @Builtins
   const fnMatch = s.match(/^@([A-Za-z_][A-Za-z0-9_]*)\(([\s\S]*)\)$/);
   if (fnMatch) {
     const fnName = fnMatch[1];
@@ -342,7 +553,6 @@ function evalExpr(expr, env, store, depth = 0) {
     return args[0] ?? null;
   }
 
-  // Component call: TypeName(...)
   const compMatch = s.match(/^([A-Z][A-Za-z0-9_]*)\(([\s\S]*)\)$/);
   if (compMatch) {
     const typeName = compMatch[1];
@@ -405,10 +615,9 @@ export function initBlenderOpenUIStudio() {
   let isStreaming = false;
   const localTabs = {};
 
-  // Three.js Scene — Authentic Blender 4.x Dark Viewport (#1d1d1d)
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1d1d1d);
-  scene.fog = new THREE.FogExp2(0x1d1d1d, 0.045);
+  scene.background = new THREE.Color(0x141821);
+  scene.fog = new THREE.FogExp2(0x141821, 0.045);
 
   const camera = new THREE.PerspectiveCamera(42, canvasWrap.clientWidth / Math.max(1, canvasWrap.clientHeight), 0.1, 100);
   camera.position.set(0, 0.75, 4.15);
@@ -421,40 +630,39 @@ export function initBlenderOpenUIStudio() {
   renderer.toneMappingExposure = 1.15;
   canvasWrap.appendChild(renderer.domElement);
 
-  // Authentic Blender Viewport Grid + Red X / Green Y Axis Lines
-  const grid = new THREE.GridHelper(16, 24, 0x3b3b3b, 0x2a2a2a);
+  // Clean Yellow / Blue / White Viewport Grid
+  const grid = new THREE.GridHelper(16, 24, 0x2f4368, 0x1e2533);
   grid.position.y = -1.25;
   scene.add(grid);
 
   const xAxisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8, -1.248, 0), new THREE.Vector3(8, -1.248, 0)]);
   const zAxisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1.248, -8), new THREE.Vector3(0, -1.248, 8)]);
-  scene.add(new THREE.Line(xAxisGeo, new THREE.LineBasicMaterial({ color: 0x9e3b42 })));
-  scene.add(new THREE.Line(zAxisGeo, new THREE.LineBasicMaterial({ color: 0x5c8e2d })));
+  scene.add(new THREE.Line(xAxisGeo, new THREE.LineBasicMaterial({ color: 0x3b82f6 })));
+  scene.add(new THREE.Line(zAxisGeo, new THREE.LineBasicMaterial({ color: 0xeab308 })));
 
   const floorGeo = new THREE.CircleGeometry(7, 64);
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.42, metalness: 0.25 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x12161f, roughness: 0.4, metalness: 0.3 });
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -1.26;
   scene.add(floor);
 
-  // Studio 3-Point Lights (Warm Key + Blender Steel-Blue Rim + Neutral Fill)
-  const ambient = new THREE.AmbientLight(0x525866, 1.15);
+  // Studio 3-Point Lights (Pure White Key + Royal Blue Rim + Soft Gold Fill)
+  const ambient = new THREE.AmbientLight(0x64748b, 1.15);
   scene.add(ambient);
 
-  const keyLight = new THREE.PointLight(0xfff1e0, 32, 24, 1.4);
+  const keyLight = new THREE.PointLight(0xffffff, 34, 24, 1.4);
   keyLight.position.set(3.6, 3.5, 3.6);
   scene.add(keyLight);
 
-  const rimLight = new THREE.PointLight(0x5680c2, 30, 24, 1.4);
+  const rimLight = new THREE.PointLight(0x3b82f6, 34, 24, 1.4);
   rimLight.position.set(-3.5, 2.5, -2.8);
   scene.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0xdbe4f0, 1.35);
+  const fillLight = new THREE.DirectionalLight(0xfef9c3, 1.25);
   fillLight.position.set(-1.5, 4, 5);
   scene.add(fillLight);
 
-  // Geometries Cache
   const geos = {
     torusknot: new THREE.TorusKnotGeometry(0.82, 0.27, 160, 28),
     torus: new THREE.TorusGeometry(0.95, 0.34, 36, 96),
@@ -463,13 +671,13 @@ export function initBlenderOpenUIStudio() {
   };
 
   const heroMat = new THREE.MeshPhysicalMaterial({
-    color: 0x00e5ff,
-    metalness: 0.88,
-    roughness: 0.16,
+    color: 0xfacc15,
+    metalness: 0.84,
+    roughness: 0.18,
     clearcoat: 0.55,
     clearcoatRoughness: 0.12,
-    emissive: 0xff2a85,
-    emissiveIntensity: 0.35,
+    emissive: 0x3b82f6,
+    emissiveIntensity: 0.08,
   });
 
   const heroGroup = new THREE.Group();
@@ -499,12 +707,12 @@ export function initBlenderOpenUIStudio() {
       }
     }
 
-    try { heroMat.color.set(store.$base_color || "#00e5ff"); } catch {}
-    try { heroMat.emissive.set(store.$emission_color || "#ff2a85"); } catch {}
-    heroMat.metalness = Math.max(0, Math.min(1, Number(store.$metallic ?? 0.85)));
+    try { heroMat.color.set(store.$base_color || "#facc15"); } catch {}
+    try { heroMat.emissive.set(store.$emission_color || "#3b82f6"); } catch {}
+    heroMat.metalness = Math.max(0, Math.min(1, Number(store.$metallic ?? 0.84)));
     heroMat.roughness = Math.max(0.02, Math.min(1, Number(store.$roughness ?? 0.18)));
-    heroMat.clearcoat = Math.max(0, Math.min(1, Number(store.$coat ?? 0.4)));
-    heroMat.emissiveIntensity = Math.max(0, Number(store.$emission_strength ?? 1.2)) * 0.22;
+    heroMat.clearcoat = Math.max(0, Math.min(1, Number(store.$coat ?? 0.55)));
+    heroMat.emissiveIntensity = Math.max(0, Number(store.$emission_strength ?? 0.35)) * 0.22;
     heroMat.wireframe = Boolean(store.$wireframe);
 
     const sc = Math.max(0.25, Math.min(2.2, Number(store.$scale ?? 1.0))) * (arrCount > 1 ? 0.72 : 1.0);
@@ -517,27 +725,26 @@ export function initBlenderOpenUIStudio() {
 
     const mood = String(store.$lighting_preset || "blender_studio");
     const moods = {
-      blender_studio: [0xfff2e2, 0x5680c2, 0x1d1d1d],
-      warm_product: [0xffb86b, 0x4772b3, 0x1a1816],
-      dramatic_rim: [0xf1f5f9, 0xea7600, 0x141414],
-      clean_studio: [0xffffff, 0x8da9d4, 0x222222],
-      cyberpunk: [0x5680c2, 0xea7600, 0x181818],
+      blender_studio: [0xffffff, 0x3b82f6, 0x141821],
+      clean_studio: [0xffffff, 0x93c5fd, 0x1a202c],
+      cobalt_stage: [0x60a5fa, 0xfacc15, 0x101624],
+      solar_key: [0xfef08a, 0x3b82f6, 0x151820],
     };
-    const pal = moods[mood] || moods.cyberpunk;
+    const pal = moods[mood] || moods.blender_studio;
     keyLight.color.setHex(pal[0]);
     rimLight.color.setHex(pal[1]);
     scene.background.setHex(pal[2]);
-    keyLight.intensity = Math.max(0, Number(store.$sun_energy ?? 5.5)) * 5.2;
+    keyLight.intensity = Math.max(0, Number(store.$sun_energy ?? 6.4)) * 5.2;
     rimLight.intensity = Math.max(0, Number(store.$rim_energy ?? 7.5)) * 4.8;
   }
 
-  // Interactive Pointer Drag Orbit
   let isDragging = false;
   let prevX = 0, prevY = 0;
   let yaw = 0.35, pitch = 0.18;
   let autoSpin = true;
 
   renderer.domElement.addEventListener("pointerdown", (e) => {
+    closeColorPopover();
     isDragging = true;
     prevX = e.clientX;
     prevY = e.clientY;
@@ -567,7 +774,6 @@ export function initBlenderOpenUIStudio() {
     new ResizeObserver(syncViewportSize).observe(canvasWrap);
   }
 
-  // Render Native Blender-Styled N-Panel DOM from OpenUI AST
   function unwrapVal(arg, fallback = null) {
     if (arg && typeof arg === "object" && "$binding" in arg) {
       const k = arg.$binding;
@@ -667,6 +873,7 @@ export function initBlenderOpenUIStudio() {
         btn.className = "b-tab-btn" + (tid === activeId ? " active" : "");
         btn.textContent = tlbl;
         btn.onclick = () => {
+          closeColorPopover();
           if (bindKey) store[bindKey] = tid;
           else localTabs[groupName] = tid;
           rerenderAll(false);
@@ -728,18 +935,31 @@ export function initBlenderOpenUIStudio() {
     if (t === "ColorPicker") {
       const row = document.createElement("div");
       row.className = "b-color-row";
+      const labelStr = String(unwrapVal(a[0], "Color"));
       const lbl = document.createElement("span");
-      lbl.textContent = String(unwrapVal(a[0], "Color"));
+      lbl.textContent = labelStr;
       const bkey = a[1] && a[1].$binding ? a[1].$binding : null;
-      const cur = String(unwrapVal(a[1], "#00e5ff"));
-      const inp = document.createElement("input");
-      inp.type = "color";
-      inp.value = /^#[0-9a-fA-F]{6}$/.test(cur) ? cur : "#00e5ff";
-      inp.oninput = (ev) => {
-        if (bkey) store[bkey] = ev.target.value;
-        syncSceneFromStore();
-      };
-      row.append(lbl, inp);
+      const cur = String(unwrapVal(a[1], "#facc15"));
+      const cleanHex = /^#[0-9a-fA-F]{6}$/.test(cur) ? cur : "#facc15";
+
+      const swatchBtn = document.createElement("button");
+      swatchBtn.type = "button";
+      swatchBtn.className = "b-color-swatch-btn";
+      swatchBtn.style.background = cleanHex;
+      swatchBtn.title = `${labelStr}: ${cleanHex}`;
+      swatchBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      swatchBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const latestHex = bkey && /^#[0-9a-fA-F]{6}$/.test(String(store[bkey] || "")) ? String(store[bkey]) : cleanHex;
+        openBlenderColorPopover(swatchBtn, labelStr, latestHex, (newHex) => {
+          swatchBtn.style.background = newHex;
+          swatchBtn.title = `${labelStr}: ${newHex}`;
+          if (bkey) store[bkey] = newHex;
+          syncSceneFromStore();
+        });
+      });
+
+      row.append(lbl, swatchBtn);
       return row;
     }
 
@@ -843,22 +1063,25 @@ export function initBlenderOpenUIStudio() {
   }
 
   function runNamedAction(act) {
-    if (act === "preset_clay" || act === "preset_gold") {
+    closeColorPopover();
+    if (act === "preset_white") {
       Object.assign(store, {
         $lighting_preset: "clean_studio",
-        $base_color: "#d8dee6",
+        $base_color: "#ffffff",
         $metallic: 0.25,
-        $roughness: 0.28,
-        $emission_strength: 0.0,
+        $roughness: 0.16,
+        $emission_color: "#3b82f6",
+        $emission_strength: 0.20,
       });
       rerenderAll(false);
-    } else if (act === "preset_amber" || act === "preset_cyber") {
+    } else if (act === "preset_gold") {
       Object.assign(store, {
         $lighting_preset: "blender_studio",
-        $base_color: "#e87d0d",
-        $metallic: 0.85,
+        $base_color: "#facc15",
+        $metallic: 0.86,
         $roughness: 0.18,
-        $emission_strength: 0.25,
+        $emission_color: "#3b82f6",
+        $emission_strength: 0.35,
       });
       rerenderAll(false);
     } else if (act === "reset_mods") {
@@ -870,7 +1093,6 @@ export function initBlenderOpenUIStudio() {
   }
 
   function rerenderKPIsOnly() {
-    // Update KPI readouts & progress bars in place without unmounting active range input!
     panelRoot.querySelectorAll(".b-metric").forEach((m) => {
       const lbl = m.querySelector(".b-metric-lbl")?.textContent || "";
       const valEl = m.querySelector(".b-metric-val");
@@ -881,7 +1103,7 @@ export function initBlenderOpenUIStudio() {
       else if (lbl === "Twist") valEl.textContent = `${Math.round(Number(store.$twist ?? 0))} deg`;
     });
     panelRoot.querySelectorAll(".b-progress").forEach((p) => {
-      const pct = Math.max(0, Math.min(100, Math.round((1.0 - Number(store.$roughness ?? 0.16)) * 100)));
+      const pct = Math.max(0, Math.min(100, Math.round((1.0 - Number(store.$roughness ?? 0.18)) * 100)));
       p.style.setProperty("--fill", `${pct}%`);
       const spans = p.querySelectorAll("span");
       if (spans[1]) spans[1].textContent = `${pct}%`;
@@ -905,6 +1127,7 @@ export function initBlenderOpenUIStudio() {
   }
 
   function startStream(programText, resetStore = true) {
+    closeColorPopover();
     if (streamTimer) clearInterval(streamTimer);
     if (resetStore) {
       for (const k of Object.keys(store)) delete store[k];
@@ -929,6 +1152,7 @@ export function initBlenderOpenUIStudio() {
   }
 
   function streamPatch(patchText) {
+    closeColorPopover();
     if (streamTimer) clearInterval(streamTimer);
     const baseSource = currentSource;
     isStreaming = true;
@@ -948,7 +1172,6 @@ export function initBlenderOpenUIStudio() {
     }, 28);
   }
 
-  // Wire External Toolbar Buttons
   document.querySelectorAll("[data-stream-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.getAttribute("data-stream-preset");
@@ -965,7 +1188,6 @@ export function initBlenderOpenUIStudio() {
     });
   }
 
-  // Live Editable OpenUI Lang Source Textarea!
   codeView.addEventListener("input", () => {
     if (streamTimer) {
       clearInterval(streamTimer);
@@ -976,10 +1198,13 @@ export function initBlenderOpenUIStudio() {
     rerenderAll(true);
   });
 
-  // Start initial live stream when visible!
+  const nPanelScroll = document.querySelector(".blender-npanel-scroll");
+  if (nPanelScroll) {
+    nPanelScroll.addEventListener("scroll", () => closeColorPopover(), { passive: true });
+  }
+
   startStream(PRESETS.cyberpunk_studio, true);
 
-  // 60 FPS Animation Loop
   let frames = 0;
   let lastFpsTime = performance.now();
   function animate(now) {
