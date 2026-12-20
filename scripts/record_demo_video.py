@@ -1,13 +1,11 @@
-"""Record a crisp 1920x1080 H.264 MP4 showcase of OpenUI Live Studio inside Blender 4.0's live X11 loop.
+"""Record a smooth 1920x1080 H.264 MP4 showcase of OpenUI Live Studio (450 unique frames, 25s).
 
-Usage on dry-snow:
-  xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" \
-    blender -p 0 0 1920 1080 --python scripts/record_demo_video.py
+Pipes raw X11 frames via `xwd -root -silent` straight into `ffmpeg -f xwd_pipe`
+with `-movflags +faststart` for instant web streaming and continuous smooth motion.
 """
 
 import math
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import threading
@@ -33,23 +31,34 @@ from openui_blender.state_bridge import (
 )
 from openui_blender.streaming import DEMO_PATCHES, DEMO_PROGRAMS, STREAM_CTRL
 
-FRAMES_DIR = ROOT / "dist" / "video_frames"
 OUT_MP4 = ROOT / "dist" / "openui_blender_demo.mp4"
-
-if FRAMES_DIR.exists():
-    shutil.rmtree(FRAMES_DIR)
-FRAMES_DIR.mkdir(parents=True, exist_ok=True)
+OUT_MP4.parent.mkdir(parents=True, exist_ok=True)
 
 
-def configure_eevee_and_viewport() -> None:
+def smoothstep(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def lerp_hex(c1: str, c2: str, t: float) -> str:
+    t = smoothstep(t)
+    r1, g1, b1 = int(c1[1:3], 16), int(c1[3:5], 16), int(c1[5:7], 16)
+    r2, g2, b2 = int(c2[1:3], 16), int(c2[3:5], 16), int(c2[5:7], 16)
+    r = int(round(r1 + (r2 - r1) * t))
+    g = int(round(g1 + (g2 - g1) * t))
+    b = int(round(b1 + (b2 - b1) * t))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def configure_fast_eevee_and_viewport() -> None:
     bpy.context.preferences.view.show_splash = False
     bpy.context.preferences.view.ui_scale = 1.12
     scene = bpy.context.scene
     if hasattr(scene, "eevee"):
         scene.eevee.use_bloom = True
-        scene.eevee.bloom_intensity = 0.08
-        scene.eevee.use_ssr = True
-        scene.eevee.taa_samples = 16
+        scene.eevee.bloom_intensity = 0.09
+        scene.eevee.use_ssr = False
+        scene.eevee.taa_samples = 2
 
     cam = scene.camera
     if cam and cam.data:
@@ -72,12 +81,6 @@ def configure_eevee_and_viewport() -> None:
                         space.overlay.show_cursor = False
                         space.overlay.show_extras = False
                         space.overlay.show_relationship_lines = False
-                for region in area.regions:
-                    if region.type == "UI" and hasattr(region, "active_panel_category"):
-                        try:
-                            region.active_panel_category = "OpenUI"
-                        except Exception:
-                            pass
                 area.tag_redraw()
 
 
@@ -132,142 +135,159 @@ def start_async_openui_tab_focus() -> None:
     threading.Thread(target=_worker, daemon=True).start()
 
 
-_FRAME_IDX = 0
+FFMPEG_PROC: subprocess.Popen | None = None
+TOTAL_FRAMES = 450  # 25.0 seconds @ 18 unique FPS -> encoded cleanly at 30fps
+CUR_FRAME = -2
 
 
-def snap_x11_frame(repeat: int = 1) -> None:
-    global _FRAME_IDX
-    fp = FRAMES_DIR / f"frame_{_FRAME_IDX:04d}.png"
-    subprocess.run(["import", "-window", "root", str(fp)], check=True)
-    _FRAME_IDX += 1
-    for _ in range(repeat - 1):
-        dup = FRAMES_DIR / f"frame_{_FRAME_IDX:04d}.png"
-        shutil.copyfile(fp, dup)
-        _FRAME_IDX += 1
+def _open_ffmpeg() -> subprocess.Popen:
+    return subprocess.Popen(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "xwd_pipe",
+            "-framerate",
+            "18",
+            "-i",
+            "-",
+            "-vf",
+            "fps=30",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            str(OUT_MP4),
+        ],
+        stdin=subprocess.PIPE,
+    )
 
 
-def _build_timeline_actions():
+def _pipe_x11_frame() -> None:
+    assert FFMPEG_PROC is not None and FFMPEG_PROC.stdin is not None
+    raw = subprocess.check_output(["xwd", "-root", "-silent"])
+    FFMPEG_PROC.stdin.write(raw)
+
+
+def _apply_frame_state(f: int) -> None:
     prog = DEMO_PROGRAMS["cyberpunk_studio"]
     patch_src = DEMO_PATCHES["patch_crystal_array"]
+    session = get_active_session()
 
-    def _init():
-        openui_blender.register()
-        action_spawn_primitive("monkey", "HeroMesh", "#00e5ff")
-        action_setup_studio_rig("cyberpunk")
-        configure_eevee_and_viewport()
+    base_rot = (18.0 + f * 2.6) % 360.0 - 180.0
+    cam = bpy.context.scene.camera
+    if cam:
+        cam.location.z = 2.55 + 0.14 * math.sin(f * 0.07)
 
-    yield (_init, 1.2, 0)
-    yield (start_async_openui_tab_focus, 1.5, 4)
+    # ── 0..59 (0.0s – 3.3s): Snappy progressive OpenUI Lang 1.0 streaming ──
+    if f < 60:
+        pct = (f + 1) / 60.0
+        cut = max(16, int(len(prog) * pct))
+        done = f == 59
+        STREAM_CTRL.is_streaming = not done
+        STREAM_CTRL.status_text = (
+            f"Streaming OpenUI... ({cut}/{len(prog)} chars)"
+            if not done
+            else "Rendered (30 statements)"
+        )
+        update_session_source(prog[:cut], is_streaming=not done, scene=bpy.context.scene)
+        apply_reactive_var_to_scene("$rotation_z", base_rot)
 
-    # Phase 1: Progressive OpenUI Lang 1.0 Streaming (32 chunks)
-    steps = 32
-    for i in range(1, steps + 1):
-        def _stream_step(idx=i):
-            cut = int(len(prog) * (idx / steps))
-            done = idx == steps
-            STREAM_CTRL.is_streaming = not done
-            STREAM_CTRL.status_text = (
-                f"Streaming OpenUI... ({cut}/{len(prog)} chars)"
-                if not done
-                else "Rendered (19 statements)"
-            )
-            update_session_source(prog[:cut], is_streaming=not done, scene=bpy.context.scene)
-            apply_reactive_var_to_scene("$rotation_z", 8.0 + idx * 0.8)
-            configure_eevee_and_viewport()
-
-        yield (_stream_step, 0.22, 12 if i == steps else 3)
-
-    # Phase 2: Live PBR Shader Slider Sweeps (Roughness, Emission, Turntable)
-    for i in range(18):
-        def _shader_step(idx=i):
-            session = get_active_session()
-            t = idx / 17.0
-            rough = round(0.58 - 0.46 * math.sin(t * math.pi), 3)
-            glow = round(0.4 + 4.8 * math.sin(t * math.pi), 2)
-            rot = round(34.0 + idx * 5.5, 1)
-            session.store.set("$roughness", rough)
-            session.store.set("$emission_strength", glow)
-            session.store.set("$rotation_z", rot)
-            apply_reactive_var_to_scene("$roughness", rough)
-            apply_reactive_var_to_scene("$emission_strength", glow)
-            apply_reactive_var_to_scene("$rotation_z", rot)
+    # ── 60..143 (3.3s – 8.0s): Smooth PBR Shader & Color Picker sweeps ──
+    elif f < 144:
+        u = (f - 60) / 83.0
+        wave = math.sin(u * math.pi)
+        rough = round(0.52 - 0.44 * wave, 3)
+        glow = round(0.6 + 4.6 * wave, 2)
+        col = lerp_hex("#00e5ff", "#ff2a85", wave)
+        session.store.set("$roughness", rough)
+        session.store.set("$emission_strength", glow)
+        session.store.set("$base_color", col)
+        session.store.set("$rotation_z", round(base_rot, 1))
+        apply_reactive_var_to_scene("$roughness", rough)
+        apply_reactive_var_to_scene("$emission_strength", glow)
+        apply_reactive_var_to_scene("$base_color", col)
+        apply_reactive_var_to_scene("$rotation_z", base_rot)
+        if f % 2 == 0:
             snap = refresh_evaluated_tree(scene=bpy.context.scene)
             sync_session_to_blender_slots(bpy.context.scene, session, snap.get("root"))
-            configure_eevee_and_viewport()
 
-        yield (_shader_step, 0.2, 3)
-
-    # Phase 3: Geometry & Modifiers Tab
-    def _switch_geo():
-        bpy.ops.openui.set_state_value(state_key="$active_tab", value_json='"geo"')
-        configure_eevee_and_viewport()
-
-    yield (_switch_geo, 0.3, 12)
-
-    def _switch_torus():
-        bpy.ops.openui.set_state_value(state_key="$primitive_kind", value_json='"torus"')
-        configure_eevee_and_viewport()
-
-    yield (_switch_torus, 0.35, 10)
-
-    for i in range(12):
-        def _geo_step(idx=i):
-            session = get_active_session()
-            twist = round(idx * 10.0, 1)
-            bevel = round(0.01 + idx * 0.007, 3)
-            rot = round(130.0 + idx * 6.5, 1)
+    # ── 144..245 (8.0s – 13.6s): Mesh & Modifiers Tab — Torus + Helix Twist + Array ──
+    elif f < 246:
+        if f == 144:
+            bpy.ops.openui.set_state_value(state_key="$active_tab", value_json='"geo"')
+        if f == 156:
+            bpy.ops.openui.set_state_value(state_key="$primitive_kind", value_json='"torus"')
+            apply_reactive_var_to_scene("$base_color", "#00f5d4")
+            session.store.set("$base_color", "#00f5d4")
+        if f >= 158:
+            u = smoothstep((f - 158) / 87.0)
+            twist = round(140.0 * math.sin(u * math.pi), 1)
+            arr = 1 if u < 0.3 else (2 if u < 0.65 else 3)
+            scale = round(0.95 - 0.18 * (arr - 1), 2)
             session.store.set("$twist", twist)
-            session.store.set("$bevel_width", bevel)
-            session.store.set("$rotation_z", rot)
+            session.store.set("$array_count", arr)
+            session.store.set("$scale", scale)
             apply_reactive_var_to_scene("$twist", twist)
-            apply_reactive_var_to_scene("$bevel_width", bevel)
-            apply_reactive_var_to_scene("$rotation_z", rot)
+            apply_reactive_var_to_scene("$array_count", arr)
+            apply_reactive_var_to_scene("$scale", scale)
+        session.store.set("$rotation_z", round(base_rot, 1))
+        apply_reactive_var_to_scene("$rotation_z", base_rot)
+        if f % 2 == 0:
             snap = refresh_evaluated_tree(scene=bpy.context.scene)
             sync_session_to_blender_slots(bpy.context.scene, session, snap.get("root"))
-            configure_eevee_and_viewport()
 
-        yield (_geo_step, 0.2, 3)
+    # ── 246..293 (13.6s – 16.3s): Live Telemetry Query("scene_inspector") Table ──
+    elif f < 294:
+        if f == 246:
+            bpy.ops.openui.set_state_value(state_key="$active_tab", value_json='"scene"')
+        apply_reactive_var_to_scene("$rotation_z", base_rot)
 
-    # Phase 4: Telemetry Tab (Live Query("scene_inspector") Table!)
-    def _switch_telemetry():
-        bpy.ops.openui.set_state_value(state_key="$active_tab", value_json='"scene"')
-        configure_eevee_and_viewport()
+    # ── 294..359 (16.3s – 20.0s): One-Click "Brushed Gold" Studio Rig Action ──
+    elif f < 360:
+        if f == 294:
+            bpy.ops.openui.set_state_value(state_key="$active_tab", value_json='"shader"')
+            action_spawn_primitive("monkey", "HeroMesh", "#ffb703")
+            action_setup_studio_rig("warm_product")
+            session.store.set("$primitive_kind", "monkey")
+            session.store.set("$lighting_preset", "warm_product")
+            session.store.set("$base_color", "#ffb703")
+            session.store.set("$metallic", 0.98)
+            session.store.set("$roughness", 0.15)
+            session.store.set("$emission_strength", 0.0)
+            session.store.set("$array_count", 1)
+            session.store.set("$twist", 0)
+            session.store.set("$scale", 1.08)
+            apply_reactive_var_to_scene("$array_count", 1)
+            apply_reactive_var_to_scene("$twist", 0)
+            apply_reactive_var_to_scene("$scale", 1.08)
+            snap = refresh_evaluated_tree(scene=bpy.context.scene)
+            sync_session_to_blender_slots(bpy.context.scene, session, snap.get("root"))
+        u = (f - 294) / 65.0
+        rough = round(0.12 + 0.16 * math.sin(u * math.pi), 3)
+        session.store.set("$roughness", rough)
+        apply_reactive_var_to_scene("$roughness", rough)
+        apply_reactive_var_to_scene("$rotation_z", base_rot)
+        if f % 2 == 0:
+            snap = refresh_evaluated_tree(scene=bpy.context.scene)
+            sync_session_to_blender_slots(bpy.context.scene, session, snap.get("root"))
 
-    yield (_switch_telemetry, 0.3, 20)
-
-    # Phase 5: One-Click "Brushed Gold" Art Direction Action
-    def _gold_action():
-        session = get_active_session()
-        bpy.ops.openui.set_state_value(state_key="$active_tab", value_json='"shader"')
-        action_spawn_primitive("monkey", "HeroMesh", "#ffb703")
-        action_setup_studio_rig("warm_product")
-        session.store.set("$primitive_kind", "monkey")
-        session.store.set("$lighting_preset", "warm_product")
-        session.store.set("$base_color", "#ffb703")
-        session.store.set("$metallic", 0.98)
-        session.store.set("$roughness", 0.18)
-        session.store.set("$emission_strength", 0.0)
-        snap = refresh_evaluated_tree(scene=bpy.context.scene)
-        sync_session_to_blender_slots(bpy.context.scene, session, snap.get("root"))
-        configure_eevee_and_viewport()
-
-    yield (_gold_action, 0.5, 10)
-
-    for i in range(12):
-        def _gold_spin(idx=i):
-            apply_reactive_var_to_scene("$rotation_z", 18.0 + idx * 6.5)
-            configure_eevee_and_viewport()
-
-        yield (_gold_spin, 0.2, 3)
-
-    # Phase 6: Incremental `mergeStatements()` Patch -> Crystal Resonance Array!
-    p_steps = 10
-    for i in range(1, p_steps + 1):
-        def _patch_step(idx=i):
-            if idx == 1:
-                action_setup_studio_rig("cyberpunk")
-            pcut = int(len(patch_src) * (idx / p_steps))
-            done = idx == p_steps
+    # ── 360..449 (20.0s – 25.0s): Live `mergeStatements()` Patch -> Crystal Resonance Array ──
+    else:
+        if f == 360:
+            action_setup_studio_rig("cyberpunk")
+        if f <= 388:
+            pct = (f - 359) / 29.0
+            pcut = max(8, int(len(patch_src) * pct))
+            done = f == 388
             STREAM_CTRL.is_streaming = not done
             STREAM_CTRL.status_text = (
                 f"Patching via mergeStatements()... ({pcut} chars)"
@@ -275,72 +295,68 @@ def _build_timeline_actions():
                 else "Patched: Crystal Resonance Array"
             )
             patch_session_source(patch_src[:pcut], is_streaming=not done, scene=bpy.context.scene)
-            configure_eevee_and_viewport()
+        else:
+            u = (f - 388) / 61.0
+            glow = round(3.2 + 2.2 * math.sin(u * math.pi), 2)
+            session.store.set("$emission_strength", glow)
+            apply_reactive_var_to_scene("$emission_strength", glow)
+            if f % 2 == 0:
+                snap = refresh_evaluated_tree(scene=bpy.context.scene)
+                sync_session_to_blender_slots(bpy.context.scene, session, snap.get("root"))
+        apply_reactive_var_to_scene("$rotation_z", base_rot)
 
-        yield (_patch_step, 0.25, 14 if i == p_steps else 3)
-
-    for i in range(12):
-        def _final_spin(idx=i):
-            apply_reactive_var_to_scene("$rotation_z", 12.0 + idx * 7.0)
-            configure_eevee_and_viewport()
-
-        yield (_final_spin, 0.2, 3)
-
-
-_TIMELINE = list(_build_timeline_actions())
-_CURSOR = 0
-_PENDING_REPEAT = 0
+    configure_fast_eevee_and_viewport()
 
 
 def _video_timer():
-    global _CURSOR, _PENDING_REPEAT
+    global CUR_FRAME, FFMPEG_PROC
 
     try:
-        if _PENDING_REPEAT > 0:
-            snap_x11_frame(repeat=_PENDING_REPEAT)
-            _PENDING_REPEAT = 0
+        if CUR_FRAME == -2:
+            openui_blender.register()
+            action_spawn_primitive("monkey", "HeroMesh", "#00e5ff")
+            action_setup_studio_rig("cyberpunk")
+            configure_fast_eevee_and_viewport()
+            CUR_FRAME = -1
+            return 1.0
 
-        if _CURSOR >= len(_TIMELINE):
-            print(f"[Video] Captured {_FRAME_IDX} total frames. Encoding H.264 MP4...")
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-framerate",
-                    "12",
-                    "-i",
-                    str(FRAMES_DIR / "frame_%04d.png"),
-                    "-vf",
-                    "fps=30,scale=1920:1080:flags=lanczos",
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "medium",
-                    "-crf",
-                    "18",
-                    "-pix_fmt",
-                    "yuv420p",
-                    str(OUT_MP4),
-                ],
-                check=True,
-            )
-            print(f"[Video] Saved 1080p MP4: {OUT_MP4} ({OUT_MP4.stat().st_size:,} bytes)")
+        if CUR_FRAME == -1:
+            start_async_openui_tab_focus()
+            FFMPEG_PROC = _open_ffmpeg()
+            CUR_FRAME = 0
+            return 1.3
+
+        if CUR_FRAME > 0:
+            _pipe_x11_frame()
+            if CUR_FRAME % 90 == 0:
+                print(f"[Video] Encoded {CUR_FRAME}/{TOTAL_FRAMES} frames...")
+
+        if CUR_FRAME >= TOTAL_FRAMES:
+            assert FFMPEG_PROC is not None and FFMPEG_PROC.stdin is not None
+            FFMPEG_PROC.stdin.close()
+            rc = FFMPEG_PROC.wait(timeout=30)
+            if rc != 0:
+                raise RuntimeError(f"ffmpeg exited with code {rc}")
+            print(f"[Video] DONE! Smooth MP4: {OUT_MP4} ({OUT_MP4.stat().st_size:,} bytes)")
             openui_blender.unregister()
             bpy.ops.wm.quit_blender()
             return None
 
-        fn, wait_s, repeat_frames = _TIMELINE[_CURSOR]
-        _CURSOR += 1
-        fn()
-        _PENDING_REPEAT = repeat_frames
-        return wait_s
+        _apply_frame_state(CUR_FRAME)
+        CUR_FRAME += 1
+        return 0.04
 
     except Exception:
         import traceback
 
         traceback.print_exc()
+        if FFMPEG_PROC and FFMPEG_PROC.stdin:
+            try:
+                FFMPEG_PROC.stdin.close()
+            except Exception:
+                pass
         sys.exit(1)
 
 
 bpy.context.preferences.view.show_splash = False
-bpy.app.timers.register(_video_timer, first_interval=0.5)
+bpy.app.timers.register(_video_timer, first_interval=0.4)

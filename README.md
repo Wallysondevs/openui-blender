@@ -2,6 +2,8 @@
 
 **Native OpenUI Lang 1.0 Streaming Parser, Reactive Runtime, and 3D Viewport UI Renderer for Blender 4.0+**
 
+**Live 60 FPS Interactive Demo & Showcase:** [https://openui-blender.wallyson.cyou/#demo](https://openui-blender.wallyson.cyou/#demo)
+
 Built for the **OpenUI "Burn the Chat" Buildathon — Track 01: Renderer ("Firestarter")**.
 
 `openui-blender` brings [OpenUI Lang 1.0](https://openui.com/docs/openui-lang) natively into **Blender (`bpy`)** with **zero external dependencies**. Instead of replying inside a detached text chat window, AI models stream compact OpenUI Lang expressions that progressively assemble real, mouse-interactive Blender panels (`bpy.types.UILayout`) bound two-way to live 3D meshes, Principled BSDF shaders, non-destructive modifiers, lights, and scene telemetry.
