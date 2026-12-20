@@ -2,7 +2,7 @@
 
 **Native OpenUI Lang 1.0 Streaming Parser, Reactive Runtime, and 3D Viewport UI Renderer for Blender 4.0+**
 
-**Live 60 FPS Interactive Demo & Showcase:** [https://openui-blender.wallyson.cyou/#demo](https://openui-blender.wallyson.cyou/#demo)
+**Live 60 FPS Interactive Demo:** [https://openui-blender.wallyson.cyou/#demo](https://openui-blender.wallyson.cyou/#demo) · **1080p Showcase Video (47s MP4):** [Watch Demo](https://openui-blender.wallyson.cyou/openui_blender_demo.mp4) · **1-Click Blender Add-on (`.zip`):** [Release v1.0.0](https://github.com/Wallysondevs/openui-blender/releases/tag/v1.0.0)
 
 Built for the **OpenUI "Burn the Chat" Buildathon — Track 01: Renderer ("Firestarter")**.
 
