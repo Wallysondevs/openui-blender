@@ -232,26 +232,26 @@ function openBlenderColorPopover(anchorBtn, labelText, initialHex, onChangeHex) 
   host.appendChild(pop);
   activeColorPopover = pop;
 
-  // Smart Viewport Clamping: ALWAYS stays 100% visible inside screen bounds!
   function positionPopover() {
     const rect = anchorBtn.getBoundingClientRect();
-    const popW = 248;
-    const popH = pop.offsetHeight || 296;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const popRect = pop.getBoundingClientRect();
+    const popW = popRect.width || 248;
+    const popH = popRect.height || 326;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
 
-    // Prefer opening to the LEFT of the right-hand N-panel swatch so it never clips on the right!
-    let left = rect.left - popW - 12;
+    let left = rect.left - popW - 14;
     if (left < 14) {
       left = Math.min(vw - popW - 14, Math.max(14, rect.right - popW));
     }
-    let top = rect.top - 40;
-    top = Math.max(14, Math.min(vh - popH - 14, top));
+    // Center vertically near the swatch, strictly clamped [74px .. vh - popH - 16px]
+    let top = rect.top - popH * 0.45;
+    top = Math.max(74, Math.min(vh - popH - 16, top));
+    top = Math.max(12, top);
 
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
   }
-  positionPopover();
 
   const svCanvas = pop.querySelector(".b-cpop-sv");
   const svCtx = svCanvas.getContext("2d");
@@ -347,6 +347,8 @@ function openBlenderColorPopover(anchorBtn, labelText, initialHex, onChangeHex) 
   pop.querySelector(".b-cpop-close").onclick = closeColorPopover;
   drawSV();
   syncUI(false);
+  positionPopover();
+  requestAnimationFrame(positionPopover);
 }
 
 document.addEventListener("pointerdown", () => closeColorPopover());
