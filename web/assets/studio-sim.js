@@ -410,8 +410,9 @@ export function initBlenderOpenUIStudio() {
   scene.background = new THREE.Color(0x090b12);
   scene.fog = new THREE.FogExp2(0x090b12, 0.065);
 
-  const camera = new THREE.PerspectiveCamera(44, canvasWrap.clientWidth / Math.max(1, canvasWrap.clientHeight), 0.1, 100);
-  camera.position.set(0, 1.35, 4.6);
+  const camera = new THREE.PerspectiveCamera(42, canvasWrap.clientWidth / Math.max(1, canvasWrap.clientHeight), 0.1, 100);
+  camera.position.set(0, 0.75, 4.15);
+  camera.lookAt(0, 0.0, 0);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -547,15 +548,20 @@ export function initBlenderOpenUIStudio() {
   });
   renderer.domElement.addEventListener("pointerup", () => { isDragging = false; });
 
-  window.addEventListener("resize", () => {
+  function syncViewportSize() {
     const w = canvasWrap.clientWidth;
     const h = canvasWrap.clientHeight;
     if (w > 0 && h > 0) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      camera.lookAt(0, 0.0, 0);
       renderer.setSize(w, h);
     }
-  });
+  }
+  window.addEventListener("resize", syncViewportSize);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(syncViewportSize).observe(canvasWrap);
+  }
 
   // Render Native Blender-Styled N-Panel DOM from OpenUI AST
   function unwrapVal(arg, fallback = null) {
@@ -906,7 +912,9 @@ export function initBlenderOpenUIStudio() {
       idx = Math.min(programText.length, idx + step);
       currentSource = programText.slice(0, idx);
       codeView.value = currentSource;
-      codeView.scrollTop = codeView.scrollHeight;
+      if (document.activeElement !== codeView) {
+        codeView.scrollTop = codeView.scrollHeight;
+      }
       if (idx >= programText.length) {
         clearInterval(streamTimer);
         streamTimer = null;
